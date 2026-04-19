@@ -85,7 +85,8 @@ create extension if not exists pg_cron;
 create or replace function export_users_audit(file_path text)
 returns void as $main$
 begin
-	--execute format('copy (select * from users_audit where changed_at > now() - interval ''1 day'') to %L with csv header', file_path);  проще через именнованные $$	
+	--execute format('copy (select * from users_audit where changed_at > now() - interval ''1 day'') to %L with csv header', file_path);  если внутри запроса есть кавычки, то проще через именнованные $$
+	--если нужен ТОЛЬКО вчерашний день, поменять условие: where changed_at >= date_trunc('day', NOW() - interval '1 day') and changed_at < date_trunc('day', NOW())
 	execute format(
 		$body$copy (select * from users_audit where changed_at > now() - interval '1 day') to %L with csv header$body$, 		
 		file_path || '_' || to_char(now(), 'YYYYMMDD_HH24MI') || '.csv'
@@ -94,15 +95,16 @@ end;
 $main$ language plpgsql;
 
 
+--5. Установите планировщик pg_cron на 3:00 ночи.
 select cron.schedule(
 'export_usa',			--имя задания
 '0 3 * * *', 			--Расписание (0 минут, 3 часа, каждый день)
---'example_db',            --имя бд
+--'example_db',         --имя бд
 $$SELECT export_users_audit('/tmp/users_audit_export')$$	--вызов функции выгрузки в csv
 );
 
 
-
+select date_trunc('day', NOW() - interval '1 day')
 
 --Критерии сдачи задания:
 /*
